@@ -653,7 +653,11 @@ async function loadPendingOrders(){
     if(!data.ok) throw new Error(data.error||"Gagal memuat pesanan.");
     const orders=Array.isArray(data.orders)?data.orders:[];
     if(!orders.length){$("pendingOrderList").innerHTML='<div class="empty">Tidak ada pesanan yang menunggu konfirmasi admin.</div>';return;}
-    $("pendingOrderList").innerHTML=orders.map(o=>`<div data-order-row style="display:flex;gap:8px;align-items:center;margin:8px 0;width:100%;min-width:0"><button type="button" class="secondary" data-order-id="${escapeHtml(o.id)}" style="display:block;flex:1 1 auto;width:0;min-width:0;text-align:left;margin:0;padding:14px;border-radius:12px"><b>${escapeHtml(o.id)}</b> · ${escapeHtml(o.name)}<br><small>${escapeHtml(o.timestamp||"")} · ${money(o.total)} · ${(Array.isArray(o.items)?o.items:formatOrderItems(o.items)).length} jenis barang</small></button><button type="button" class="secondary" data-copy-order-id="${escapeHtml(o.id)}" title="Salin rekap pesanan untuk WhatsApp" aria-label="Salin rekap pesanan ${escapeHtml(o.id)}" style="flex:0 0 auto;align-self:center;padding:10px 14px;border-radius:12px;white-space:nowrap">📋 Salin isi WA</button></div>`).join("");
+    $("pendingOrderList").innerHTML=orders.map(o=>`<div data-order-row style="display:flex;gap:8px;align-items:center;margin:8px 0;width:100%;min-width:0"><button type="button" class="secondary" data-order-id="${escapeHtml(o.id)}" style="display:block;flex:1 1 auto;width:0;min-width:0;text-align:left;margin:0;padding:14px;border-radius:12px"><b>${escapeHtml(o.id)}</b> · ${escapeHtml(o.name)}<br><small>${escapeHtml(o.timestamp||"")} · ${money(o.total)} · ${(Array.isArray(o.items)?o.items:formatOrderItems(o.items)).length} jenis barang</small></button><button type="button" class="secondary" data-copy-order-id="${escapeHtml(o.id)}" title="Salin rekap pesanan untuk WhatsApp" aria-label="Salin rekap pesanan ${escapeHtml(o.id)}" style="flex:0 0 auto;align-self:center;padding:10px 14px;border-radius:12px;white-space:nowrap">📋 Salin isi WA</button><button type="button" class="secondary" data-print-order-id="${escapeHtml(o.id)}" title="Cetak struk pesanan ${escapeHtml(o.id)}" aria-label="Cetak struk pesanan ${escapeHtml(o.id)}" style="flex:0 0 auto;align-self:center;padding:10px 14px;border-radius:12px;white-space:nowrap">🖨️ Cetak struk</button></div>`).join("");
+    $("pendingOrderList").querySelectorAll("[data-print-order-id]").forEach(btn=>btn.addEventListener("click",()=>{
+      const order=orders.find(o=>o.id===btn.dataset.printOrderId);
+      if(order) printOrderReceipt(order);
+    }));
     $("pendingOrderList").querySelectorAll("[data-copy-order-id]").forEach(btn=>btn.addEventListener("click",async()=>{
       const order=orders.find(o=>o.id===btn.dataset.copyOrderId);
       if(!order)return;
@@ -739,6 +743,75 @@ function buildWhatsAppOrderText(order){
   if(cleanText(order.note)&&cleanText(order.note)!=="-") lines.push("",`Catatan: ${cleanText(order.note)}`);
   lines.push("","Status: PESANAN ANDA SEDANG DISIAPKAN","Mohon untuk berada di *lokasi* pada *waktu* yang Anda pilih karena kurir kami akan segera mengirimkan pesanan Anda. Terima kasih 😊");
   return lines.join("\n");
+}
+function printOrderReceipt(order){
+  const items=Array.isArray(order.items)?order.items:formatOrderItems(order.items);
+  const esc=value=>escapeHtml(String(value??""));
+  const number=value=>Number(value)||0;
+  const fmtMoney=value=>"Rp "+number(value).toLocaleString("id-ID");
+  const rawDate=String(order.timestamp||order.createdAt||order.created_at||"").trim();
+  let printedDate="-";
+  if(rawDate){
+    const d=new Date(rawDate);
+    printedDate=Number.isNaN(d.getTime())?rawDate:d.toLocaleString("id-ID",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false}).replace(/\./g,":");
+  }else{
+    printedDate=new Date().toLocaleString("id-ID",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false}).replace(/\./g,":");
+  }
+  const totalQty=items.reduce((sum,it)=>sum+number(it.qty),0);
+  const total=number(order.total)||items.reduce((sum,it)=>sum+number(it.subtotal??(number(it.price)*number(it.qty))),0);
+  const rows=items.map(it=>{
+    const qty=number(it.qty), price=number(it.price);
+    const subtotal=number(it.subtotal??(price*qty));
+    return `<div class="product"><div class="product-name">${esc(it.name||it.sku||"Barang")}${it.isSubsidy?' <small>(Subsidi)</small>':''}</div><div class="product-line"><span>${qty} x ${fmtMoney(price)}</span><strong>${fmtMoney(subtotal)}</strong></div></div>`;
+  }).join("");
+  const popup=window.open("","_blank","width=420,height=720");
+  if(!popup){toast("Jendela cetak diblokir browser. Izinkan pop-up untuk mencetak struk.");return;}
+  popup.document.open();
+  popup.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Struk ${esc(order.id)}</title><style>
+    @page{size:58mm auto;margin:3mm}
+    *{box-sizing:border-box}
+    body{width:52mm;margin:0 auto;color:#111;background:#fff;font-family:"Courier New",monospace;font-size:10px;line-height:1.35}
+    .center{text-align:center}.brand{font-family:Arial,sans-serif;font-weight:900;font-size:20px;letter-spacing:1px;line-height:1.05;margin:5px 0 2px}
+    .brand-sub{font-family:Arial,sans-serif;font-size:8px;font-weight:bold;letter-spacing:1.2px}
+    .store{font-weight:bold;font-size:10px;margin-top:10px}
+    .muted{font-size:9px}.rule{border:0;border-top:1px dashed #222;margin:8px 0}
+    .meta div{margin:2px 0;overflow-wrap:anywhere}.product{margin:7px 0}
+    .product-name{font-weight:bold;overflow-wrap:anywhere}.product-line{display:flex;justify-content:space-between;gap:5px}
+    .totals{margin-top:8px}.total{font-weight:bold;font-size:12px;display:flex;justify-content:space-between}
+    .thanks{margin:14px 0 8px;font-weight:bold}
+    @media screen{body{padding:8px}}
+  </style></head><body>
+    <div class="center">
+      <div class="brand">KDKMP</div>
+      <div class="brand-sub">KOPERASI DESA MERAH PUTIH</div>
+      <div class="store">KDKMP SIDOHARJO TANJUNGANOM</div>
+      <div class="muted">Jl. Miren No. 26, Miren, Sidoharjo</div>
+      <div class="muted">Kec. Tanjunganom, Kab. Nganjuk</div>
+      <div class="muted">Jawa Timur 64483, Indonesia</div>
+      <div class="muted">Jam Operasional : 07.00 - 19.00</div>
+    </div>
+    <hr class="rule">
+    <div class="meta">
+      <div>WAKTU&nbsp;&nbsp;&nbsp;: ${esc(printedDate)}</div>
+      <div>INVOICE : ${esc(order.id||"-")}</div>
+      <div>KASIR&nbsp;&nbsp;&nbsp; : ADMIN KDKMP</div>
+      <div>NAMA&nbsp;&nbsp;&nbsp;&nbsp; : ${esc(order.name||"-")}</div>
+    </div>
+    <hr class="rule">
+    ${rows}
+    <hr class="rule">
+    <div class="meta"><div>JUMLAH BARANG <strong style="float:right">${totalQty}</strong></div></div>
+    <div class="totals">
+      <div class="total"><span>GRAND TOTAL</span><span>${fmtMoney(total)}</span></div>
+      <div class="product-line"><span>TOTAL PEMBAYARAN</span><strong>${fmtMoney(total)}</strong></div>
+    </div>
+    <hr class="rule">
+    <div class="center thanks">Terima kasih, Selamat Belanja Kembali</div>
+    <div class="center muted">KDKMP SIDOHARJO TANJUNGANOM</div>
+  </body></html>`);
+  popup.document.close();
+  popup.focus();
+  setTimeout(()=>{popup.print();},350);
 }
 function showOrderProductImage(src, alt){
   if(!src) return;
