@@ -890,16 +890,16 @@ async function printOrderReceipt(order){
     const rule=()=>line("--------------------------------");
     add(0x1b,0x40); // Initialize printer
     center();
-    try{parts.push(await kdkmpLogoRaster(280));}catch(_){}
-    bold(true);line("KDKMP SIDOHARJO TANJUNGANOM");bold(false);
-    line("Jl. Miren No. 26, Miren, Sidoharjo");
-    line("Kec. Tanjunganom, Kab. Nganjuk");
-    line("Jawa Timur 64483, Indonesia");
-    line("Jam Operasional: 07.00 - 19.00");
+  //  try{parts.push(await kdkmpLogoRaster(280));}catch(_){}
+   // bold(true);line("KDKMP SIDOHARJO TANJUNGANOM");bold(false);
+  //  line("Jl. Miren No. 26, Miren, Sidoharjo");
+  //  line("Kec. Tanjunganom, Kab. Nganjuk");
+  //  line("Jawa Timur 64483, Indonesia");
+  //  line("Jam Operasional: 07.00 - 19.00");
     rule();left();
     line("WAKTU   : "+dateText);
     line("INVOICE : "+(order.id||"-"));
-    line("KASIR   : ADMIN KDKMP");
+  //  line("KASIR   : ADMIN KDKMP");
     line("NAMA    : "+(order.name||"-"));
     rule();
     for(const it of items){
@@ -923,7 +923,7 @@ async function printOrderReceipt(order){
     line("TOTAL PEMBAYARAN: "+money(total));
     rule();center();
     bold(true);line("Terima kasih, Selamat Belanja");line("Kembali");bold(false);
-    line("KDKMP SIDOHARJO TANJUNGANOM");
+    // line("KDKMP SIDOHARJO TANJUNGANOM");
     add(0x1b,0x64,4); // Feed paper
     const payload=kdkmpJoinBytes(parts);
     const chunkSize=16000;
